@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import time
 from pathlib import Path
@@ -18,7 +19,7 @@ from src.ai_flappy import (
 import joblib
 import numpy as np
 import random
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 # === THÊM MỚI: import AI 2048 ===
 from src.ai_2048 import get_best_move_2048
@@ -202,7 +203,7 @@ def minimax(
     beta: int,
     maximizing: bool,
     player: int,
-) -> (int, Optional[int]):  # type: ignore
+) -> Tuple[int, Optional[int]]:
     winner = check_winner(board)
     if winner is not None:
         if winner == player:
@@ -283,10 +284,8 @@ def mcts(root_board: List[List[int]], ai_player: int, iterations: int = 800) -> 
                     best_score = score
                     best = ch
             node = best
-            if node.move is not None:
-                board = apply_move(board, node.move, node.player_to_move)
-                node_player = 1 if node.player_to_move == 2 else 2
-                player = node_player
+            board = [row.copy() for row in node.board]
+            player = node.player_to_move
 
         # expand
         winner = check_winner(board)
@@ -334,7 +333,13 @@ def mcts(root_board: List[List[int]], ai_player: int, iterations: int = 800) -> 
     return best_child.move if best_child else random.choice(valid_moves(root_board))
 
 
-import math
+# ==========================================
+# 0. HEALTH CHECK
+# ==========================================
+@app.get("/")
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
 
 
 # ==========================================
@@ -342,27 +347,30 @@ import math
 # ==========================================
 @app.post("/play_ai")
 def play_ai(req: MoveRequest):
-    board = chess.Board(req.fen)
-    if board.is_game_over():
-        return {"game_over": True, "result": board.result()}
+    try:
+        board = chess.Board(req.fen)
+        if board.is_game_over():
+            return {"game_over": True, "result": board.result()}
 
-    start_time = time.time()
-    move = (
-        get_best_move_white(board)
-        if req.ai_color == "white"
-        else get_best_move_black(board)
-    )
-    inference_time = round((time.time() - start_time) * 1000, 2)
+        start_time = time.time()
+        move = (
+            get_best_move_white(board)
+            if req.ai_color == "white"
+            else get_best_move_black(board)
+        )
+        inference_time = round((time.time() - start_time) * 1000, 2)
 
-    if move:
-        board.push(move)
-        return {
-            "fen": board.fen(),
-            "move": move.uci(),
-            "game_over": board.is_game_over(),
-            "inference_time_ms": inference_time,
-        }
-    return {"error": "Không tìm thấy nước đi"}
+        if move:
+            board.push(move)
+            return {
+                "fen": board.fen(),
+                "move": move.uci(),
+                "game_over": board.is_game_over(),
+                "inference_time_ms": inference_time,
+            }
+        return {"error": "Không tìm thấy nước đi"}
+    except Exception as e:
+        return {"error": f"Lỗi xử lý nước đi AI: {str(e)}"}
 
 
 # ==========================================
@@ -463,15 +471,15 @@ def get_stats():
     snake_episodes = 0
 
     try:
-        with open("data/training_meta.txt", "r") as f:
+        with open(DATA_DIR / "training_meta.txt", "r") as f:
             chess_games = int(f.read().strip())
-    except:
+    except Exception:
         pass
 
     try:
-        with open("data/snake_meta.txt", "r") as f:
+        with open(DATA_DIR / "snake_meta.txt", "r") as f:
             snake_episodes = int(f.read().strip())
-    except:
+    except Exception:
         pass
 
     epsilon = max(0.01, 1.0 * (0.99998**snake_episodes))

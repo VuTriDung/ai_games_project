@@ -13,7 +13,16 @@ let snake = [
 let snakeDir = { x: 1, y: 0 };
 let food = { x: 15, y: 10 };
 let snakeScore = 150; // Sửa thành 150
-let snakeInterval: any = null;
+let snakeTimer: number | null = null;
+let isSnakeRunning = false;
+
+function stopSnakeLoop() {
+  isSnakeRunning = false;
+  if (snakeTimer !== null) {
+    clearTimeout(snakeTimer);
+    snakeTimer = null;
+  }
+}
 
 document.getElementById("card-snake")?.addEventListener("click", () => {
   document.getElementById("intro-title")!.innerText = "SNAKE: Q-LEARNING";
@@ -43,7 +52,7 @@ document.getElementById("card-snake")?.addEventListener("click", () => {
 
 document.getElementById("btn-exit-snake")?.addEventListener("click", () => {
   showView("hub");
-  clearInterval(snakeInterval);
+  stopSnakeLoop();
 });
 
 function drawSnake() {
@@ -115,7 +124,7 @@ function getSnakeState() {
 }
 
 function endSnakeGame(reason: string) {
-  clearInterval(snakeInterval);
+  stopSnakeLoop();
   document.getElementById("snake-status")!.innerText = reason;
 
   // TRACKING TELEMETRY
@@ -142,10 +151,12 @@ document.getElementById("btn-start-snake")?.addEventListener("click", () => {
   document.getElementById("snake-score")!.innerText = snakeScore.toString();
 
   spawnFood();
-  clearInterval(snakeInterval);
+  stopSnakeLoop();
+  isSnakeRunning = true;
   document.getElementById("snake-status")!.innerText = "AI Running...";
 
-  snakeInterval = setInterval(async () => {
+  const runSnakeStep = async () => {
+    if (!isSnakeRunning) return;
     try {
       const res = await fetch(`${API_BASE_URL}/play_snake`, {
         method: "POST",
@@ -155,7 +166,12 @@ document.getElementById("btn-start-snake")?.addEventListener("click", () => {
           current_dir: snakeDir,
         }),
       });
-      snakeDir = (await res.json()).new_dir;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!isSnakeRunning) return;
+
+      const data = await res.json();
+      if (!data?.new_dir) throw new Error("Invalid response");
+      snakeDir = data.new_dir;
 
       if (snakeDir.y === -1) realStats.snake.dirUp++;
       else if (snakeDir.y === 1) realStats.snake.dirDown++;
@@ -220,9 +236,14 @@ document.getElementById("btn-start-snake")?.addEventListener("click", () => {
       }
 
       drawSnake();
+      if (isSnakeRunning) {
+        snakeTimer = window.setTimeout(runSnakeStep, 60);
+      }
     } catch (error) {
-      clearInterval(snakeInterval);
+      stopSnakeLoop();
       document.getElementById("snake-status")!.innerText = "Lỗi kết nối API";
     }
-  }, 60);
+  };
+
+  void runSnakeStep();
 });

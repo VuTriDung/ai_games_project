@@ -250,6 +250,7 @@ async function onUserMove(orig: Key, dest: Key) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ fen: game.fen(), ai_color: "black" }),
     });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
     if (data.game_over) {
@@ -326,6 +327,7 @@ document.getElementById("btn-auto-ai")?.addEventListener("click", async () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fen: game.fen(), ai_color: currentColor }),
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
 
       if (data.game_over) {

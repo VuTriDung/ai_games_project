@@ -222,8 +222,8 @@ function showResult(winner: number | null) {
   saveTelemetry(); // ĐẨY SỐ LIỆU LÊN SERVER TOÀN CẦU
 }
 
-async function aiMove() {
-  if (!aiMode) return;
+async function aiMove(): Promise<boolean> {
+  if (!aiMode) return false;
   document.getElementById("connect4-status")!.innerText = "AI đang tính...";
   try {
     const body: any = { board, ai_player: currentPlayer };
@@ -233,8 +233,10 @@ async function aiMove() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const timeTaken = performance.now() - start; // Dừng đếm giờ
     const data = await res.json();
+    if (data.error) throw new Error(data.error);
 
     // TRACKING TELEMETRY
     if (currentPlayer === 1) {
@@ -253,14 +255,16 @@ async function aiMove() {
       const winner = checkWinner(board);
       if (winner !== null) {
         showResult(winner);
-        return;
+        return true;
       }
       currentPlayer = 1 + (currentPlayer % 2);
       document.getElementById("connect4-status")!.innerText = "";
     }
   } catch (e) {
     document.getElementById("connect4-status")!.innerText = "Lỗi kết nối API";
+    return false;
   }
+  return true;
 }
 
 async function runAIVsAI() {
@@ -269,7 +273,8 @@ async function runAIVsAI() {
     if (!board[0].some((x) => x === 0)) break;
     currentPlayer = turn;
     aiMode = turn === 1 ? "minimax" : "mcts";
-    await aiMove();
+    const ok = await aiMove();
+    if (!ok) break;
     if (checkWinner(board) !== null) break;
     turn = 1 + (turn % 2);
     await new Promise((r) => setTimeout(r, 200));
